@@ -24,18 +24,21 @@ use APP\publication\Publication;
 use APP\submission\Repository as SubmissionRepository;
 use APP\submission\Submission;
 use APP\submissionFile\Repository as SubmissionFileRepository;
+use DOMDocument;
+use DOMXPath;
+use Illuminate\Support\LazyCollection;
+use League\Flysystem\FilesystemOperator;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\MockObject\MockObject;
+use PKP\config\Config;
 use PKP\db\DAORegistry;
+use PKP\file\FileManager;
 use PKP\galley\Galley;
 use PKP\jats\JatsFile;
 use PKP\jats\Repository as JatsRepository;
 use PKP\submission\Genre;
 use PKP\submission\GenreDAO;
-use DOMDocument;
-use DOMXPath;
-use Illuminate\Support\LazyCollection;
-use PHPUnit\Framework\Attributes\CoversClass;
-use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\MockObject\MockObject;
 use PKP\submissionFile\Collector as SubmissionFileCollector;
 use PKP\submissionFile\enums\MediaVariantType;
 use PKP\submissionFile\SubmissionFile;
@@ -46,6 +49,9 @@ use ZipArchive;
 #[CoversClass(PubmedCentralExportPlugin::class)]
 class PubmedCentralExportPluginTest extends PKPTestCase
 {
+    /** The stand-in files directory the packaged files are written to, if a test made one */
+    private ?string $filesDir = null;
+
     /**
      * A minimal JATS document. The xlink namespace is declared here because the
      * jatsTemplate plugin declares it on generated JATS. The journal-meta is
@@ -81,6 +87,9 @@ class PubmedCentralExportPluginTest extends PKPTestCase
         app()->forgetInstance(SubmissionFileRepository::class);
         app()->forgetInstance(JatsRepository::class);
         app()->forgetInstance('file');
+        if ($this->filesDir) {
+            (new FileManager())->rmtree($this->filesDir);
+        }
         parent::tearDown();
     }
 
@@ -178,8 +187,9 @@ class PubmedCentralExportPluginTest extends PKPTestCase
      * service resolving each file id to a path.
      *
      * @param array $paths [file id => path in the file store]
+     * @param array $sizes [path in the file store => size in bytes], for files not the default 1 kB
      */
-    private function bindMediaFiles(array $mediaFiles, array $paths): MockObject
+    private function bindMediaFiles(array $mediaFiles, array $paths, array $sizes = []): MockObject
     {
         $collector = $this->createMock(SubmissionFileCollector::class);
         foreach (['filterBySubmissionIds', 'filterByFileStages', 'filterByAssoc'] as $filter) {
@@ -191,19 +201,23 @@ class PubmedCentralExportPluginTest extends PKPTestCase
         $submissionFileRepository->method('getCollector')->willReturn($collector);
         app()->instance(SubmissionFileRepository::class, $submissionFileRepository);
 
-        // Stands in for the file store: resolves a file id to its path, and reads the
-        // bytes that get packaged
-        $fileService = new class ($paths) {
-            public object $fs;
+        // The files are packaged from disk, so each one is written to a stand-in files directory
+        $this->filesDir ??= sys_get_temp_dir() . '/PmcTestFiles_' . uniqid();
+        $data = &Config::getData();
+        $data['files']['files_dir'] = $this->filesDir;
+        foreach ($paths as $path) {
+            if (!is_dir(dirname("{$this->filesDir}/{$path}"))) {
+                mkdir(dirname("{$this->filesDir}/{$path}"), 0777, true);
+            }
+            file_put_contents("{$this->filesDir}/{$path}", "contents of {$path}");
+        }
 
-            public function __construct(private array $paths)
+        // Stands in for the file store: resolves a file id to its path, and reports its size
+        $fs = $this->createMock(FilesystemOperator::class);
+        $fs->method('fileSize')->willReturnCallback(fn (string $path) => $sizes[$path] ?? 1024);
+        $fileService = new class ($paths, $fs) {
+            public function __construct(private array $paths, public FilesystemOperator $fs)
             {
-                $this->fs = new class () {
-                    public function read(string $path): string
-                    {
-                        return "contents of {$path}";
-                    }
-                };
             }
 
             public function get(int $fileId): object
@@ -829,6 +843,7 @@ class PubmedCentralExportPluginTest extends PKPTestCase
      * @param SubmissionFile[] $mediaFiles
      * @param array $mediaPaths [file id => path in the file store] for the media files; ids
      *  12 and 13 are the PDF galley and the JATS
+     * @param array $sizes [path in the file store => size in bytes], for files not the default 1 kB
      *
      * @return array [plugin, package]
      */
@@ -837,13 +852,15 @@ class PubmedCentralExportPluginTest extends PKPTestCase
         array $mediaPaths,
         string $body,
         array $publicationData = [],
-        array $submissionData = []
+        array $submissionData = [],
+        array $sizes = []
     ): array {
         $plugin = $this->createPlugin(['nlmTitle' => 'J Test', 'namingType' => 'articleNumber']);
 
         $submissionFileRepository = $this->bindMediaFiles(
             $mediaFiles,
-            [12 => 'journals/1/galley.pdf', 13 => 'journals/1/article.xml'] + $mediaPaths
+            [12 => 'journals/1/galley.pdf', 13 => 'journals/1/article.xml'] + $mediaPaths,
+            $sizes
         );
 
         // The PDF galley, and the uploaded JATS the document is read from
@@ -921,6 +938,8 @@ class PubmedCentralExportPluginTest extends PKPTestCase
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $names[] = $zip->getNameIndex($i);
         }
+        $figure = $zip->getFromName('jtest-2025-e12345-g0000.tif');
+        $pdf = $zip->getFromName('jtest-2025-e12345.pdf');
         $zip->close();
         sort($names);
 
@@ -929,6 +948,8 @@ class PubmedCentralExportPluginTest extends PKPTestCase
             'jtest-2025-e12345.pdf',
             'jtest-2025-e12345.xml',
         ], $names);
+        $this->assertSame('contents of journals/1/figure1.tif', $figure);
+        $this->assertSame('contents of journals/1/galley.pdf', $pdf);
 
         unlink($package['path']);
     }
@@ -984,6 +1005,54 @@ class PubmedCentralExportPluginTest extends PKPTestCase
         ]);
 
         $this->assertSame(['error' => ['plugins.importexport.pmc.export.failure.incompleteHistory']], $package);
+    }
+
+    /**
+     * PMC accepts no file larger than 2 GB, so a package holding one is refused rather than delivered.
+     *
+     * @see https://pmc.ncbi.nlm.nih.gov/pub/filespec/
+     */
+    public function testCreateZipRefusesAMediaFileOverTheSizeLimit(): void
+    {
+        [, $package] = $this->packageWithMedia(
+            [$this->createMediaFile(1, 11, 'video.mp4')],
+            [11 => 'journals/1/video.mp4'],
+            '<supplementary-material id="SD1"><media xlink:href="video.mp4"/></supplementary-material>',
+            sizes: ['journals/1/video.mp4' => 2_000_000_001]
+        );
+
+        $this->assertSame(
+            ['error' => ['plugins.importexport.pmc.export.failure.fileTooLarge', 'jtest-2025-e12345-s0000.mp4']],
+            $package
+        );
+    }
+
+    public function testCreateZipRefusesAPdfOverTheSizeLimit(): void
+    {
+        [, $package] = $this->packageWithMedia(
+            [],
+            [],
+            '<p>Body</p>',
+            sizes: ['journals/1/galley.pdf' => 2_000_000_001]
+        );
+
+        $this->assertSame(
+            ['error' => ['plugins.importexport.pmc.export.failure.fileTooLarge', 'jtest-2025-e12345.pdf']],
+            $package
+        );
+    }
+
+    public function testCreateZipAcceptsAFileOfExactlyTheSizeLimit(): void
+    {
+        [, $package] = $this->packageWithMedia(
+            [$this->createMediaFile(1, 11, 'figure1.tif')],
+            [11 => 'journals/1/figure1.tif'],
+            '<fig id="f1"><graphic xlink:href="figure1.tif"/></fig>',
+            sizes: ['journals/1/figure1.tif' => 2_000_000_000]
+        );
+
+        $this->assertArrayNotHasKey('error', $package);
+        unlink($package['path']);
     }
 
     //
@@ -2261,7 +2330,7 @@ class PubmedCentralExportPluginTest extends PKPTestCase
         $xpath = $this->xpath($result);
         $this->assertSame(
             ['con-1', 'con-3'],
-            array_map(fn ($fn) => $fn->getAttribute('id'), iterator_to_array($xpath->query("//author-notes/fn")))
+            array_map(fn ($fn) => $fn->getAttribute('id'), iterator_to_array($xpath->query('//author-notes/fn')))
         );
         $this->assertSame(
             ['con-1', 'con-1', 'con-3'],

@@ -17,4 +17,4 @@ sudo apt-get update
 sudo apt-get install -y --no-install-recommends poppler-utils
 sed -i 's|^;\s*\(index\[application/pdf\]\s*=.*pdftotext.*\)|\1|' config.inc.php
 
-npx cypress run --headless --browser chrome --config '{"specPattern":["plugins/generic/pubmedCentral/cypress/tests/functional/*.cy.{js,jsx,ts,tsx}"]}'
+npx cypress run --headless --browser "${PKP_CYPRESS_BROWSER:-chrome}" --config '{"specPattern":["plugins/generic/pubmedCentral/cypress/tests/functional/*.cy.{js,jsx,ts,tsx}"]}'

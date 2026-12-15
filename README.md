@@ -63,6 +63,10 @@ Supplementary material is the one reference that may be removed rather than pack
 pointing at a URL once the media files are resolved is dropped. Supplementary material naming a media file is packaged
 and deposited like any other reference.
 
+### File Size
+
+PubMed Central accepts no file larger than 2 GB, so the export stops if the PDF or a referenced file is larger. Deposit data of that size in a public repository and cite it in the JATS XML instead.
+
 For more details about PubMed Central requirements, refer to the
 [PubMed Central minimum data requirements](https://pmc.ncbi.nlm.nih.gov/pub/min_requirements/) and the
 [PubMed Central Tagging Guidelines](https://pmc.ncbi.nlm.nih.gov/tagging-guidelines/article/style/).

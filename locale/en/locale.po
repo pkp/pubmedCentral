@@ -3,7 +3,7 @@ msgstr "PubMed Central Export Plugin"
 
 msgid "plugins.importexport.pmc.description"
 msgstr ""
-"This plugin may be used to export your journal content to <a href=\"https://www.pmc.ncbi.nlm.nih.gov.org\" target=\"_blank\">PubMed Central</a>. "
+"This plugin may be used to export your journal content to <a href=\"https://pmc.ncbi.nlm.nih.gov\" target=\"_blank\">PubMed Central</a>. "
 "Content can be downloaded for later delivery to PubMed Central, or sent to your account on the PubMed Central server by "
 "configuring your credentials below. Only articles with an uploaded JATS XML file can be exported."
 
@@ -75,6 +75,11 @@ msgstr "Failed to open zip file: '{$param}'."
 
 msgid "plugins.importexport.pmc.export.failure.addingFile"
 msgstr "Unable to add file to PMC ZIP. The system returned an error: '{$param}'."
+
+msgid "plugins.importexport.pmc.export.failure.fileTooLarge"
+msgstr ""
+"'{$param}' is larger than the 2 GB PubMed Central accepts for a single file. Deposit "
+"the data in a public repository and cite it in the JATS XML instead, then try again."
 
 msgid "plugins.importexport.pmc.export.failure.jatsValidation"
 msgstr "JATS validation failed. The system returned validation errors: '{$param}'"
