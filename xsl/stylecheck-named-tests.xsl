@@ -7526,7 +7526,6 @@
       </xsl:choose>
    </xsl:template>
 
-
    <!-- *********************************************************** -->
    <!-- Template: month-check 
    
@@ -10177,17 +10176,53 @@
    <!-- *********************************************************** -->
    <!-- Template: tex-math-content-check 
         
-        Make sure that tex-math elements 
-		  	1. Contain the string "begin{document}"
-			2. do not have escaped characters beyond XML defined set
+        Make sure that tex-math
+	     1. Contains the string "begin{document}"
+	     2. Does not have escaped characters beyond XML defined set
+             3. Contains more than one character or one bare control sequence
+                (i.e. is not simple math that should be modeled as
+                      plain text or an entity)
 	 -->
    <!-- *********************************************************** -->
    <xsl:template name="tex-math-content-check">
-      <xsl:param name="context" select="."/>
+      <xsl:param name="context" select="normalize-space(.)"/>
 
-      <!-- Report an error if latex beginning or ending document notations are not present-->
-      <xsl:if
-         test="not(contains(., 'begin{document}')) or not(contains(., 'end{document}'))">
+      <xsl:variable name="tex-expression">
+         <xsl:choose>
+            <xsl:when test="contains($context,'$$')">
+               <xsl:value-of select="substring-before(substring-after(string($context), '$$'), '$$')"/>
+            </xsl:when>
+            <xsl:when test="contains($context,'\begin{equation*}')">
+               <xsl:value-of select="substring-before(substring-after(string($context), '\begin{equation*}'), '\end{equation*}')"/>
+            </xsl:when>
+            <xsl:when test="contains($context,'\begin{equation}')">
+               <xsl:value-of select="substring-before(substring-after(string($context), '\begin{equation}'), '\end{equation}')"/>
+            </xsl:when>
+            <xsl:when test="contains($context,'\begin{document} \[')">
+               <xsl:value-of select="substring-before(substring-after(string($context), '\begin{document} \['), '\] \end{document}')"/>
+            </xsl:when>
+            <xsl:when test="contains($context,'\begin{document} \(')">
+               <xsl:value-of select="substring-before(substring-after(string($context), '\begin{document} \('), '\) \end{document}')"/>
+            </xsl:when>            
+            <xsl:otherwise>
+               <xsl:value-of select="substring-before(substring-after(string($context), '$'), '$')"/>
+            </xsl:otherwise>
+         </xsl:choose>
+      </xsl:variable>
+      <xsl:variable name="tex">
+         <xsl:choose>
+            <xsl:when test="starts-with($tex-expression, '{')
+                            and substring($tex-expression, string-length($tex-expression)) = '}'">
+               <xsl:value-of select="normalize-space(substring($tex-expression, 2, string-length($tex-expression) - 2))"/>
+            </xsl:when>
+            <xsl:otherwise>
+               <xsl:value-of select="$tex-expression"/>
+            </xsl:otherwise>
+         </xsl:choose>
+      </xsl:variable>
+
+      <!-- test 1  -->
+      <xsl:if test="not(contains(., 'begin{document}')) or not(contains(., 'end{document}'))">
          <xsl:call-template name="make-error">
             <xsl:with-param name="error-type" select="'tex-math content check'"/>
             <xsl:with-param name="description">
@@ -10195,7 +10230,8 @@
             </xsl:with-param>
          </xsl:call-template>
       </xsl:if>
-
+      
+      <!-- test 2 -->
       <xsl:if test="contains(., '&#x26;#')">
          <xsl:call-template name="make-error">
             <xsl:with-param name="error-type" select="'tex-math content check'"/>
@@ -10204,6 +10240,34 @@
             </xsl:with-param>
          </xsl:call-template>
       </xsl:if>
+
+      <!-- test 3 -->
+      <xsl:choose>
+         <xsl:when test="normalize-space($tex) = ''"/> <!-- complex math -->
+         <xsl:when test="contains($tex, '_') or contains($tex, '^')"/> <!-- has sub- or super-scripts -->
+         <xsl:when test="contains($tex, '{')"/> <!-- has arguments -->
+         <xsl:when test="string-length($tex) - string-length(translate($tex, '[\]', '')) = 1">
+            <xsl:call-template name="make-error">
+               <xsl:with-param name="error-type" select="'tex-math content check'"/>
+               <xsl:with-param name="description">
+                  <xsl:text>Single-control-sequence tex-math is not allowed: </xsl:text>
+                  <xsl:value-of select="$tex"/>
+                  <xsl:text>. Drop &lt;tex-math&gt; and encode symbol as Unicode character entity.</xsl:text>
+               </xsl:with-param>
+            </xsl:call-template>
+         </xsl:when>
+         <xsl:when test="string-length($tex) - string-length(translate($tex, '[\]', '')) = 0">
+            <xsl:call-template name="make-error">
+               <xsl:with-param name="error-type" select="'tex-math content check'"/>
+               <xsl:with-param name="description">
+                  <xsl:text>Tex-math that contains no control sequences is not allowed: </xsl:text>
+                  <xsl:value-of select="$tex"/>
+                  <xsl:text>. Drop &lt;tex-math&gt; and use plain text.</xsl:text>
+               </xsl:with-param>
+            </xsl:call-template>
+         </xsl:when>
+         <xsl:otherwise/>
+      </xsl:choose>
    </xsl:template>
 
    <!-- *********************************************************** -->
