@@ -1861,7 +1861,6 @@
    <!-- Match: mml:math
         1) cannot be empty 
         2) needs id 
-		  3. cannot be just one character
      -->
    <!-- *********************************************************** -->
    <xsl:template match="mml:math">
@@ -3370,15 +3369,19 @@
 
    <!-- *********************************************************** -->
    <!-- Match: tex-math
-        1) cannot be empty 
+        1) cannot be empty
+        2) needs @id
+        3) content must conform to certain rules
      -->
    <!-- *********************************************************** -->
    <xsl:template match="tex-math">
-		<xsl:call-template name="empty-element-check"/>
+      <xsl:call-template name="empty-element-check"/>
       <xsl:call-template name="tex-math-id-check"/>
-		<xsl:call-template name="tex-math-content-check"/>
+      <xsl:if test="not(../mml:math)">
+         <xsl:call-template name="tex-math-content-check"/>
+      </xsl:if>
       <xsl:apply-templates select="." mode="output"/>
-		</xsl:template>
+   </xsl:template>
    
    <!-- *********************************************************** -->
    <!-- Match: textual-form

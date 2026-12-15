@@ -26,7 +26,7 @@
  -->
 <!-- ************************************************************************ -->
 <!--                                     NLM STYLECHECKER
-                                           Version 5.49
+                                           Version 5.50
     
     Stylesheet tests an XML instance to determine whether it conforms to correct
     PMC style as defined in the Tagging Guidelines located at:
@@ -76,6 +76,14 @@
      
      
    PMC Project Revision notes:
+
+   November 10, 2026
+        Cut release branch for version 5.50.
+        Public release of 4th quarter changes will occur on December 8, 2026.
+
+   August 20, 2026
+        In tex-math-content-check, added rules to report an error for simple
+        math best modeled as plain text or an entity.
 
    August 10, 2026
         Cut release branch for version 5.49.
@@ -1036,7 +1044,7 @@
                           not(self::text())])"/>
 
    <!-- Indicate our own version -->
-   <xsl:param name="stylechecker-version"     select="'5.49'"/>
+   <xsl:param name="stylechecker-version"     select="'5.50'"/>
    <xsl:param name="stylechecker-mainline"    select="'nlm-stylechecker5.xsl'"/>
 
    <!-- The 'style' selects the rules that can be applied by the stylechecker.
